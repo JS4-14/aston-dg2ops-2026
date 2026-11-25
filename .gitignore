@@ -1,0 +1,24 @@
+# Compiled C binaries and object files
+bankersalgo
+*.o
+*.out
+*.exe
+
+# Generated TLS certificates and private keys (NEVER commit private keys)
+*.pem
+*.crt
+*.key
+
+# Generated QR code images from Activity 2
+*.png
+
+# Python bytecode and virtual environments
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# OS and IDE clutter
+.DS_Store
+Thumbs.db
+.vscode/
