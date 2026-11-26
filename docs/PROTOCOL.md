@@ -35,3 +35,10 @@ If a client sends invalid input or fails authentication then `serveClient()` res
 - The `BOX_OFFICE` uses TLS whereas `HUB` uses plain TCP + HMAC since the Wallet sends a one time secret `order_code` to `BOX_OFFICE` and receives a cryptographic `secret` seed in return.
     - If intercepted, an attacker could steal the ticket or generate valid TOTP codes, so **confidentiality** via TLS 1.2+ is mandatory.
     - On the other hand, Gate-to-Hub sync messages only contain non-secret ticket IDs (`T-0001`). The Hub does not need encryption, it only needs **authenticity and integrity** (proving a real gate sent the list and nobody altered it), which HMAC-SHA256 provides over plain TCP.
+
+
+### --
+- Offline Ticket Verification: A ticket is formatted as `urlsafe_b64(canonical_json) + "." + urlsafe_b64(ed25519_sig)`.
+    - Sorting the JSON keys (`event`, `id`, `name`) guarantees identical byte output before signing. Scanners hold `PUBLIC_KEY` and verify the signature mathematically without needing internet access.
+- Ticket Downloading (Wallet -> Box Office): With TLS 1.2+, the Wallet sends `{"order_code": "<code>"}`. The Box Office checks SHA-256 hash of the code, marks it as redeemed adn then returns `{"ticket": "<signed_ticket>", "secret": "<urlsafe_b64_secret>"}`—or `{"error": "order code already used"}` / `{"error": "unknown order code"}` if invalid.
+- QR Code: `Wallet.show()` combines the signed ticket with a live RFC 6238 TOTP code (`<signed_ticket>.<totp_code>`), keeping `self.secret` private inside the Wallet.
