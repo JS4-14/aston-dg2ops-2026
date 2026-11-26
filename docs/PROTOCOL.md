@@ -5,8 +5,8 @@
 - Server Verification: The client enables `SSL_VERIFY_PEER` (validating the server's certificate against `cert.pem`) and `SSL_set1_host(ssl, host)` (verifying the certificate's hostname matches the target hosts). Without both checks, a client could connect to the server using a valid certificate issued for a different domain.
 
 ### Buffer Limits
-- Delimiter & Size: Messages are distiguished by ('/n') ASCII strings stored in a 512 byte buffer, allowing for a max one sentence limit of **512 character** plus the terminator (`'/0'`).
-- Input Santisation: `tlsReadLine()` reads one byte at a time and immediately rejects any message containing embeddeded null bytes (`'/0'`) or returns (`'\r'`) and for any lines exceeding 511 byte.s
+- Delimiter & Size: Messages are distiguished by ('\n') ASCII strings stored in a 512 byte buffer, allowing for a max one sentence limit of **512 character** plus the terminator (`'\0'`).
+- Input Santisation: `tlsReadLine()` reads one byte at a time and immediately rejects any message containing embeddeded null bytes (`'\0'`) or returns (`'\r'`) and for any lines exceeding 511 byte.s
 
 ### Message Structure/Sequence
 - Once the TLS handshake completes, the client and server exchange four messages in this order:
