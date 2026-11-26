@@ -18,3 +18,7 @@
 ### Errors and Responses
 If a client sends invalid input or fails authentication then `serveClient()` responds with an error line and closes the connection made: 
 - Malformed `AUTH` syntax or invalid ID characters (`validId()`): `ERROR malformed authentication\n`
+- Mismatched `OSLAND_CLIENT_ID` or `OSLAND_TOKEN`: `ERROR authentication failed\n`
+- Malformed `REQUEST` syntax (`parseRequest()`): `ERROR malformed request\n`
+
+
