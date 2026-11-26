@@ -22,3 +22,16 @@ If a client sends invalid input or fails authentication then `serveClient()` res
 - Malformed `REQUEST` syntax (`parseRequest()`): `ERROR malformed request\n`
 
 
+
+
+## 2. Activity 2: Summer Ball Ticket (`summer_ball_gate.py`)
+
+### Config Channels
+- Parameters: Recieved from the SHA-256 digest (`PERSONAL`) of the stripped `STUDENT_ID`:
+  1. `EVENT`: `"su-ball-2027-" + PERSONAL.hex()[:4]`
+  2. `STEP`: `10 + PERSONAL[0] % 21` (10–30 second TOTP interval)
+  3. `DIGITS`: `6 + PERSONAL[1] % 3` (6–8 digit OTP length)
+
+- The `BOX_OFFICE` uses TLS whereas `HUB` uses plain TCP + HMAC since the Wallet sends a one time secret `order_code` to `BOX_OFFICE` and receives a cryptographic `secret` seed in return.
+    - If intercepted, an attacker could steal the ticket or generate valid TOTP codes, so **confidentiality** via TLS 1.2+ is mandatory.
+    - On the other hand, Gate-to-Hub sync messages only contain non-secret ticket IDs (`T-0001`). The Hub does not need encryption, it only needs **authenticity and integrity** (proving a real gate sent the list and nobody altered it), which HMAC-SHA256 provides over plain TCP.
