@@ -134,10 +134,32 @@ void calculateNeed(void)
 
 int validateState(void)
 {
-    /* TODO 2: Write your code here */
+    for (int j = 0; j < R; j++) {
+        /* Available pool cannot be negative */
+        if (available[j] < 0) {
+            return 0;
+        }
 
-    return 0;
+        int allocatedSum = 0;
+
+        for (int i = 0; i < P; i++) {
+            /* Holdings must be non-negative and within declared maximum */
+            if (allocation[i][j] < 0 || allocation[i][j] > maximum[i][j]) {
+                return 0;
+            }
+
+            allocatedSum += allocation[i][j];
+        }
+
+        /* Enforce conservation of resources across the system */
+        if (available[j] + allocatedSum != total[j]) {
+            return 0;
+        }
+    }
+
+    return 1;
 }
+
 
 /* =================================================
    TODO 3: BANKER'S SAFETY ALGORITHM (12 MARKS)
