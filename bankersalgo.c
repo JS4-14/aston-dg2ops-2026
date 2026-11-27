@@ -221,9 +221,24 @@ int requestResources(int pid, int request[R])
 
 int releaseResources(int pid, int release[R])
 {
-    /* TODO 5: Write your code here */
-
+    if (pid < 0 || pid >= P) {
     return 0;
+    }
+
+    for (int j = 0; j < R; j++) {
+        
+        if (release[j] < 0 || release[j] > allocation[pid][j]) {
+
+            return 0;
+        }  
+
+    for (int j = 0; j < R; j++) {
+        
+        allocation[pid][j] - release[j];
+        available[j] += release[j];
+    }
+    return 1;
+    }
 }
 
 /* =================================================
