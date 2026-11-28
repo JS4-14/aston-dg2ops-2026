@@ -286,7 +286,7 @@ alerts = []          # tickets for which the hub raised a DUPLICATE ENTRY alert
 
 def make_mac(message):
     """TODO 3.2  HMAC-SHA256 of a message (a dict) using the shared GATE_KEY, as hex text."""
-    return ...                          # TODO 3.2: hmac.new(GATE_KEY, to_bytes(message), ...).hexdigest()
+    return hmac.new(GATE_KEY, to_bytes(message), hashlib.sha256).hexdigest() # TODO 3.2: hmac.new(GATE_KEY, to_bytes(message), ...).hexdigest()
 
 
 def hub(request):
@@ -335,9 +335,10 @@ class Scanner:
         ...                                 # TODO 2.6: if the code is not current (self.code_is_fresh),
                                             #           return "INVALID - code expired"
         # Gate 3: reject a ticket that has already been admitted; otherwise record it
-        ...                                 # TODO 3.1: if ticket_id is in self.seen, return
-                                            #           f"REFUSED - already admitted at Gate {self.seen[ticket_id]}"
-        ...                                 # TODO 3.1: otherwise record it: self.seen[ticket_id] = self.gate
+        if ticket_id in self.seen:
+            return f"REFUSED - already admitted at Gate {self.seen[ticket_id]}"
+        else:
+            self.seen[ticket_id] = self.gate
         print(f"   [SCANNER {self.gate}]  entry list: {self.seen}")
         return "VALID - " + details["name"]
 
@@ -347,9 +348,9 @@ class Scanner:
             print(f"   [SCANNER {self.gate}]  network unavailable - hub not reachable")
             return
         # Step 1: build the message (gate number and local entries) and add its HMAC
-        mine = ...                          # TODO 3.4: the ticket ids in self.seen whose gate is self.gate
-        message = ...                       # TODO 3.4: a dict with "gate" (self.gate) and "entries" (mine)
-        message["mac"] = ...                # TODO 3.4: the HMAC of the message (TODO 3.2)
+        mine = []                          # TODO 3.4: the ticket ids in self.seen whose gate is self.gate
+        message = {"gate": self.gate, "entries": mine}    # TODO 3.4: a dict with "gate" (self.gate) and "entries" (mine)
+        message["mac"] = make_mac(message)                # TODO 3.4: the HMAC of the message (TODO 3.2)
         print(f"   [SCANNER {self.gate}]  -> HUB: local entries {mine}")
         # Step 2: send the message, then merge the entries of other gates
         reply = ...                         # TODO 3.4: ask() the HUB with the message (no TLS: the HMAC protects it)
