@@ -1,4 +1,3 @@
-
 /*
  * OSland - Deadlock Avoidance and Secure Resource Service
  * STUDENT QUESTION VERSION
@@ -62,26 +61,27 @@
  */
 
 #define _POSIX_C_SOURCE 200809L
-
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <stdbool.h>
+#include <ctype.h>
 #include <errno.h>
 #include <limits.h>
 #include <signal.h>
+#include <time.h>
 #include <unistd.h>
-#include <netdb.h>
 #include <sys/socket.h>
+#include <sys/time.h>
+#include <netinet/in.h>
 #include <openssl/ssl.h>
 #include <openssl/err.h>
+#include <openssl/crypto.h>
 
-#define P 5
-#define R 3
-#define BUFFER 512
+#define P 5  /* number of processes */
+#define R 3  /* number of resource types */
 
+/* Starting data from the university starter file. */
 int available[R] = {3, 3, 2};
-
 int total[R] = {10, 5, 7};
 
 int allocation[P][R] = {
@@ -118,6 +118,14 @@ int need[P][R];
 void calculateNeed(void)
 {
     /* TODO 1: Write your code here */
+    for (int i = 0; i < P; i++) {
+        // Loop through each resource type
+        for (int j = 0; j < R; j++) {
+            // Caluting the remaining resources needed
+            // Resources are allocated from the maximum
+            need[i][j] = maximum[i][j] - allocation[i][j];
+        }
+    }
 }
 
 /* =================================================
@@ -131,35 +139,39 @@ void calculateNeed(void)
 
    Return 1 if valid, otherwise 0.
 */
-
+// checking the current resource is valid
 int validateState(void)
-{
+{   /* TODO 2: Write your code here */
+    // Looping through each resources
     for (int j = 0; j < R; j++) {
-        /* Available pool cannot be negative */
-        if (available[j] < 0) {
-            return 0;
-        }
+        // Initialising number of resources to zero
+        int used = 0;
 
-        int allocatedSum = 0;
+        // Check if resources are available and if total resources are negative
+        if (available[j] < 0 || total[j] < 0) {
+            return 0; // Return 0 because the state is invalid
+        }
 
         for (int i = 0; i < P; i++) {
-            /* Holdings must be non-negative and within declared maximum */
-            if (allocation[i][j] < 0 || allocation[i][j] > maximum[i][j]) {
+            // Checking if maximum resources are negative or is greater than total resources
+            if (maximum[i][j] < 0 || maximum[i][j] > total[j] ||
+                // Checking if the resources are negative
+                allocation[i][j] < 0 ||
+                // Checking if the resources exceed the maximum is need
+                allocation[i][j] > maximum[i][j]) {
                 return 0;
             }
-
-            allocatedSum += allocation[i][j];
+            // Add the resources to used count
+            used += allocation[i][j];
         }
 
-        /* Enforce conservation of resources across the system */
-        if (available[j] + allocatedSum != total[j]) {
+        if (used + available[j] != total[j]) {
             return 0;
         }
     }
 
-    return 1;
+    return 1; // Return 1 because all the validation have passed
 }
-
 
 /* =================================================
    TODO 3: BANKER'S SAFETY ALGORITHM (12 MARKS)
@@ -177,12 +189,54 @@ int validateState(void)
 
    Return 1 for SAFE, 0 for UNSAFE.
 */
-
 int safetyAlgorithm(int safeSequence[P])
-{
-    /* TODO 3: Write your code here */
+{   /* TODO 3: Write your code here */
+    int work[R];
+    int finished[P] = {0};
+    int count = 0;
 
-    return 0;
+    calculateNeed();
+    if (!validateState()) {
+        return 0;
+    }
+
+    for (int j = 0; j < R; j++) {
+        work[j] = available[j];
+    }
+
+    while (count < P) {
+        int found = 0;
+
+        for (int i = 0; i < P; i++) {
+            if (finished[i]) {
+                continue;
+            }
+
+            int canFinish = 1;
+            for (int j = 0; j < R; j++) {
+                if (need[i][j] > work[j]) {
+                    canFinish = 0;
+                    break;
+                }
+            }
+
+            if (canFinish) {
+                for (int j = 0; j < R; j++) {
+                    work[j] += allocation[i][j];
+                }
+                finished[i] = 1;
+                safeSequence[count] = i;
+                count++;
+                found = 1;
+            }
+        }
+
+        if (!found) {
+            return 0;
+        }
+    }
+
+    return 1;
 }
 
 /* =================================================
@@ -199,11 +253,42 @@ int safetyAlgorithm(int safeSequence[P])
    7. Roll back allocation if unsafe.
    8. Return 1 if granted, otherwise 0.
 */
-
 int requestResources(int pid, int request[R])
-{
-    /* TODO 4: Write your code here */
+{   /* TODO 4: Write your code here */
+    int sequence[P];
 
+    if (pid < 0 || pid >= P || !validateState()) {
+        return 0;
+    }
+
+    calculateNeed();
+    for (int j = 0; j < R; j++) {
+        if (request[j] < 0 || request[j] > need[pid][j] ||
+            request[j] > available[j]) {
+            return 0;
+        }
+    }
+
+    for (int j = 0; j < R; j++) {
+        available[j] -= request[j];
+        allocation[pid][j] += request[j];
+    }
+
+    if (safetyAlgorithm(sequence)) {
+        printf("System remains SAFE.\nSafe sequence: ");
+        for (int i = 0; i < P; i++) {
+            printf("P%d ", sequence[i]);
+        }
+        printf("\n");
+        return 1;
+    }
+
+    for (int j = 0; j < R; j++) {
+        available[j] += request[j];
+        allocation[pid][j] -= request[j];
+    }
+    calculateNeed();
+    printf("Unsafe state detected. Allocation rolled back.\n");
     return 0;
 }
 
@@ -218,27 +303,25 @@ int requestResources(int pid, int request[R])
    4. Update Allocation and Available.
    5. Return 1 if successful, otherwise 0.
 */
-
 int releaseResources(int pid, int release[R])
-{
-    if (pid < 0 || pid >= P) {
-    return 0;
+{   /* TODO 5: Write your code here */
+    if (pid < 0 || pid >= P || !validateState()) {
+        return 0;
     }
 
     for (int j = 0; j < R; j++) {
-        
         if (release[j] < 0 || release[j] > allocation[pid][j]) {
-
             return 0;
-        }  
+        }
+    }
 
     for (int j = 0; j < R; j++) {
-        
-        allocation[pid][j] - release[j];
+        allocation[pid][j] -= release[j];
         available[j] += release[j];
     }
+
+    calculateNeed();
     return 1;
-    }
 }
 
 /* =================================================
@@ -254,546 +337,416 @@ int releaseResources(int pid, int release[R])
 
    Format the output as a readable table.
 */
-
 void displayState(void)
-{
-    /* TODO 6: Write your code here */
+{   /* TODO 6: Write your code here */
+    calculateNeed();
+
+    printf("\nProcess   Allocation   Maximum      Need\n");
+    for (int i = 0; i < P; i++) {
+        printf("P%-8d %d %d %d        %d %d %d        %d %d %d\n",
+               i,
+               allocation[i][0], allocation[i][1], allocation[i][2],
+               maximum[i][0], maximum[i][1], maximum[i][2],
+               need[i][0], need[i][1], need[i][2]);
+    }
+
+    printf("\nAvailable: %d %d %d\n",
+           available[0], available[1], available[2]);
+    printf("Total:     %d %d %d\n",
+           total[0], total[1], total[2]);
 }
 
 /* =================================================
    SUPPLIED OPERATING SYSTEM MENU
    ================================================= */
-
-void localMenu(void)
+int localMenu(void)
 {
-    int choice, pid, values[R];
+    int choice, pid, numbers[R];
     int sequence[P];
 
-    while (1)
-    {
-        printf("\n========== OSLAND ==========\n");
-        printf("1. Display Resource State\n");
-        printf("2. Run Safety Algorithm\n");
-        printf("3. Request Resources\n");
-        printf("4. Release Resources\n");
-        printf("5. Validate State\n");
+    while (1) {
+        printf("\n========== BANKER'S ALGORITHM ==========\n");
+        printf("1. Display resource state\n");
+        printf("2. Check safe or unsafe state\n");
+        printf("3. Request resources\n");
+        printf("4. Release resources\n");
+        printf("5. Validate resource state\n");
         printf("6. Exit\n");
         printf("Enter choice: ");
 
-        if (scanf("%d", &choice) != 1)
+        if (scanf("%d", &choice) != 1) {
+            printf("Input ended or invalid. Goodbye.\n");
             break;
+        }
 
-        switch (choice)
-        {
+        switch (choice) {
             case 1:
                 displayState();
                 break;
 
             case 2:
-                calculateNeed();
-
-                if (safetyAlgorithm(sequence))
-                {
-                    printf("SAFE STATE\n");
-                    printf("Safe Sequence: ");
-
-                    for (int i = 0; i < P; i++)
+                if (safetyAlgorithm(sequence)) {
+                    printf("SAFE STATE\nSafe sequence: ");
+                    for (int i = 0; i < P; i++) {
                         printf("P%d ", sequence[i]);
-
+                    }
                     printf("\n");
+                } else {
+                    printf("UNSAFE STATE (or invalid resource data)\n");
                 }
-                else
-                    printf("UNSAFE STATE\n");
-
                 break;
 
             case 3:
-                printf("Enter Process ID: ");
-                if (scanf("%d", &pid) != 1)
-                    return;
-
-                printf("Enter request for %d resources: ", R);
-
-                for (int i = 0; i < R; i++)
-                    if (scanf("%d", &values[i]) != 1)
-                        return;
-
-                if (requestResources(pid, values))
+                printf("Enter process ID (0 to 4): ");
+                if (scanf("%d", &pid) != 1) return 1;
+                printf("Enter request for resources A B C (e.g. 1 0 2): ");
+                for (int j = 0; j < R; j++) {
+                    if (scanf("%d", &numbers[j]) != 1) return 1;
+                }
+                if (requestResources(pid, numbers)) {
                     printf("REQUEST GRANTED\n");
-                else
+                } else {
                     printf("REQUEST DENIED\n");
-
+                }
                 break;
 
             case 4:
-                printf("Enter Process ID: ");
-                if (scanf("%d", &pid) != 1)
-                    return;
-
-                printf("Enter release for %d resources: ", R);
-
-                for (int i = 0; i < R; i++)
-                    if (scanf("%d", &values[i]) != 1)
-                        return;
-
-                if (releaseResources(pid, values))
+                printf("Enter process ID (0 to 4): ");
+                if (scanf("%d", &pid) != 1) return 1;
+                printf("Enter resources to release A B C (e.g. 1 0 0): ");
+                for (int j = 0; j < R; j++) {
+                    if (scanf("%d", &numbers[j]) != 1) return 1;
+                }
+                if (releaseResources(pid, numbers)) {
                     printf("RESOURCES RELEASED\n");
-                else
+                } else {
                     printf("INVALID RELEASE\n");
-
+                }
                 break;
 
             case 5:
-                if (validateState())
-                    printf("STATE VALID\n");
-                else
-                    printf("STATE INVALID\n");
+                printf(validateState() ? "STATE VALID\n" : "STATE INVALID\n");
                 break;
 
             case 6:
-                return;
+                printf("Goodbye.\n");
+                return 0;
 
             default:
-                printf("Invalid choice\n");
+                printf("Choose a number from 1 to 6.\n");
         }
     }
+    return 0;
 }
 
 /* =================================================
    SUPPLIED SECURE NETWORKING COMPONENT
    ================================================= */
+#define PORT 8443
+#define LINE_SIZE 256
+#define TOKEN_SIZE 64
 
-static int validId(const char *id)
+const char *processTokens[P];
+
+int validToken(const char *token)
 {
-    size_t n = strlen(id);
+    if (token == NULL || strlen(token) != TOKEN_SIZE) return 0;
+    for (int i = 0; i < TOKEN_SIZE; i++) {
+        if (!isxdigit((unsigned char)token[i])) return 0;
+    }
+    return 1;
+}
 
-    if (n == 0 || n > 64)
+/* Returns 1 only for a non-negative integer within the given limit. */
+int readNumber(const char *text, int limit, int *value)
+{
+    if (text == NULL || *text == '\0') return 0;
+    for (const char *p = text; *p; p++) {
+        if (*p < '0' || *p > '9') return 0;
+    }
+    char *end;
+    errno = 0;
+    long number = strtol(text, &end, 10);
+    if (errno != 0 || *end != '\0' || number < 0 || number > limit)
         return 0;
-
-    for (size_t i = 0; i < n; i++)
-    {
-        char c = id[i];
-
-        if (!((c >= 'a' && c <= 'z') ||
-              (c >= 'A' && c <= 'Z') ||
-              (c >= '0' && c <= '9') ||
-              c == '_' || c == '-' || c == '.'))
-            return 0;
-    }
-
+    *value = (int)number;
     return 1;
 }
 
-static int tlsReadLine(SSL *ssl, char *buf, size_t cap)
+int loadTokens(void)
 {
-    size_t n = 0;
-
-    while (n + 1 < cap)
-    {
-        char c;
-        int k = SSL_read(ssl, &c, 1);
-
-        if (k == 1)
-        {
-            if (c == '\n')
-            {
-                buf[n] = '\0';
-                return 1;
-            }
-
-            if (c == '\0' || c == '\r')
+    int enabled = 0;
+    for (int i = 0; i < P; i++) {
+        char name[32];
+        snprintf(name, sizeof(name), "BANKER_TOKEN_P%d", i);
+        processTokens[i] = getenv(name);
+        if (processTokens[i] == NULL) continue; /* Disabled process. */
+        if (!validToken(processTokens[i])) {
+            fprintf(stderr, "%s must be a 64-character hexadecimal token.\n", name);
+            return 0;
+        }
+        for (int j = 0; j < i; j++) {
+            if (processTokens[j] != NULL &&
+                CRYPTO_memcmp(processTokens[j], processTokens[i], TOKEN_SIZE) == 0) {
+                fprintf(stderr, "Each process needs a different token.\n");
                 return 0;
-
-            buf[n++] = c;
+            }
         }
-        else
-        {
-            int e = SSL_get_error(ssl, k);
-
-            if (e == SSL_ERROR_WANT_READ ||
-                e == SSL_ERROR_WANT_WRITE)
-                continue;
-
-            return 0;
-        }
+        enabled++;
     }
-
-    return 0;
+    if (!enabled) fprintf(stderr, "Set at least one BANKER_TOKEN_P0 to P4.\n");
+    return enabled > 0;
 }
 
-static int tlsWrite(SSL *ssl, const char *msg)
+int authenticate(const char *token)
 {
-    size_t len = strlen(msg);
-    size_t sent = 0;
-
-    while (sent < len)
-    {
-        int k = SSL_write(ssl, msg + sent,
-                          (int)(len - sent));
-
-        if (k > 0)
-            sent += (size_t)k;
-        else
-        {
-            int e = SSL_get_error(ssl, k);
-
-            if (e == SSL_ERROR_WANT_READ ||
-                e == SSL_ERROR_WANT_WRITE)
-                continue;
-
-            return 0;
-        }
+    int identity = -1;
+    if (!validToken(token)) return -1;
+    for (int i = 0; i < P; i++) {
+        if (processTokens[i] != NULL &&
+            CRYPTO_memcmp(processTokens[i], token, TOKEN_SIZE) == 0)
+            identity = i;
     }
+    return identity;
+}
 
+int setTimeouts(int fd)
+{
+    struct timeval timeout = {5, 0};
+    return setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout)) == 0 &&
+           setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout)) == 0;
+}
+
+
+int receiveLine(SSL *ssl, char line[LINE_SIZE])
+{
+    struct timespec start, now;
+    if (clock_gettime(CLOCK_MONOTONIC, &start) != 0) return 0;
+    for (int i = 0; i < LINE_SIZE - 1; i++) {
+        if (clock_gettime(CLOCK_MONOTONIC, &now) != 0 ||
+            now.tv_sec - start.tv_sec >= 5) return 0;
+        unsigned char ch;
+        if (SSL_read(ssl, &ch, 1) != 1) return 0;
+        if (ch == '\n') {
+            line[i] = '\0';
+            return 1;
+        }
+        if ((ch < 32 && ch != '\t') || ch > 126) return -1;
+        line[i] = (char)ch;
+    }
+    return -1;
+}
+
+int sendLine(SSL *ssl, const char *line)
+{
+    int length = (int)strlen(line);
+    int sent = 0;
+    while (sent < length) {
+        int n = SSL_write(ssl, line + sent, length - sent);
+        if (n <= 0) return 0;
+        sent += n;
+    }
     return 1;
 }
 
-static int parseRequest(
-    const char *line, int *pid, int req[R])
+
+void handleRequest(char line[LINE_SIZE], char reply[LINE_SIZE])
 {
-    char extra;
-
-    return sscanf(line,
-        "REQUEST %d %d %d %d %c",
-        pid, &req[0], &req[1], &req[2],
-        &extra) == 4;
-}
-
-static int createListener(const char *port)
-{
-    struct addrinfo hints, *list, *p;
-    int fd = -1, yes = 1;
-
-    memset(&hints, 0, sizeof(hints));
-
-    hints.ai_family = AF_UNSPEC;
-    hints.ai_socktype = SOCK_STREAM;
-    hints.ai_flags = AI_PASSIVE;
-
-    if (getaddrinfo(NULL, port, &hints, &list) != 0)
-        return -1;
-
-    for (p = list; p; p = p->ai_next)
-    {
-        fd = socket(p->ai_family,
-                    p->ai_socktype,
-                    p->ai_protocol);
-
-        if (fd < 0)
-            continue;
-
-        setsockopt(fd, SOL_SOCKET, SO_REUSEADDR,
-                   &yes, sizeof(yes));
-
-        if (bind(fd, p->ai_addr,
-                 p->ai_addrlen) == 0 &&
-            listen(fd, 5) == 0)
-            break;
-
-        close(fd);
-        fd = -1;
+    char *fields[6];
+    char *save = NULL;
+    for (int i = 0; i < 6; i++) {
+        fields[i] = strtok_r(i == 0 ? line : NULL, " \t", &save);
+        if (fields[i] == NULL) {
+            strcpy(reply, "ERROR MALFORMED\n");
+            return;
+        }
     }
-
-    freeaddrinfo(list);
-    return fd;
-}
-
-static void serveClient(
-    int fd, SSL_CTX *ctx,
-    const char *token, const char *allowedId)
-{
-    SSL *ssl = SSL_new(ctx);
-
-    char line[BUFFER], id[65], receivedToken[257];
-    char response[BUFFER], extra;
-
-    int pid, req[R];
-
-    if (!ssl)
-    {
-        close(fd);
+    if (strtok_r(NULL, " \t", &save) != NULL || strcmp(fields[0], "REQUEST") != 0) {
+        strcpy(reply, "ERROR MALFORMED\n");
+        return;
+    }
+    int pid, request[R];
+    if (!readNumber(fields[2], P - 1, &pid)) {
+        strcpy(reply, "ERROR MALFORMED\n");
+        return;
+    }
+    for (int j = 0; j < R; j++) {
+        if (!readNumber(fields[j + 3], INT_MAX, &request[j])) {
+            strcpy(reply, "ERROR MALFORMED\n");
+            return;
+        }
+    }
+    int identity = authenticate(fields[1]);
+    if (identity < 0) {
+        strcpy(reply, "ERROR AUTHENTICATION\n");
+        return;
+    }
+    if (identity != pid) {
+        strcpy(reply, "ERROR AUTHORISATION\n");
         return;
     }
 
-    SSL_set_fd(ssl, fd);
-
-    if (SSL_accept(ssl) != 1)
-        goto cleanup;
-
-    if (!tlsReadLine(ssl, line, sizeof(line)))
-        goto cleanup;
-
-    if (sscanf(line, "AUTH %64s %256s %c",
-               id, receivedToken, &extra) != 2 ||
-        !validId(id))
-    {
-        tlsWrite(ssl, "ERROR malformed authentication\n");
-        goto cleanup;
-    }
-
-    if (strcmp(id, allowedId) != 0 ||
-        strcmp(receivedToken, token) != 0)
-    {
-        tlsWrite(ssl, "ERROR authentication failed\n");
-        goto cleanup;
-    }
-
-    if (!tlsWrite(ssl, "AUTH OK\n"))
-        goto cleanup;
-
-    if (!tlsReadLine(ssl, line, sizeof(line)))
-        goto cleanup;
-
-    if (!parseRequest(line, &pid, req))
-    {
-        tlsWrite(ssl, "ERROR malformed request\n");
-        goto cleanup;
-    }
-
-    /* Authenticated requests only reach this point. */
-    int granted = requestResources(pid, req);
-
-    snprintf(response, sizeof(response),
-        "DECISION %s; available=[%d,%d,%d]\n",
-        granted ? "GRANTED" : "DENIED",
-        available[0], available[1], available[2]);
-
-    tlsWrite(ssl, response);
-
-cleanup:
-    SSL_shutdown(ssl);
-    SSL_free(ssl);
-    close(fd);
+    int granted = requestResources(pid, request);
+    snprintf(reply, LINE_SIZE, "%s AVAILABLE %d %d %d\n",
+             granted ? "GRANTED" : "DENIED", available[0], available[1], available[2]);
+    printf("P%d requested %d %d %d: %s", pid, request[0], request[1], request[2], reply);
 }
 
-static int runServer(
-    const char *port,
-    const char *cert,
-    const char *key)
+int runServer(void)
 {
-    const char *token = getenv("OSLAND_TOKEN");
-    const char *id = getenv("OSLAND_CLIENT_ID");
-
-    if (!token || strlen(token) < 16 ||
-        !id || !validId(id))
-    {
-        fprintf(stderr,
-            "Set OSLAND_TOKEN (16+ characters) "
-            "and OSLAND_CLIENT_ID.\n");
-        return 1;
-    }
-
+    if (!loadTokens()) return 1;
     SSL_CTX *ctx = SSL_CTX_new(TLS_server_method());
-
-    if (!ctx)
-        return 1;
-
-    SSL_CTX_set_min_proto_version(
-        ctx, TLS1_2_VERSION);
-
-    if (SSL_CTX_use_certificate_chain_file(
-            ctx, cert) != 1 ||
-        SSL_CTX_use_PrivateKey_file(
-            ctx, key, SSL_FILETYPE_PEM) != 1 ||
-        SSL_CTX_check_private_key(ctx) != 1)
-    {
+    if (ctx == NULL) return 1;
+    if (!SSL_CTX_set_min_proto_version(ctx, TLS1_2_VERSION) ||
+        SSL_CTX_use_certificate_file(ctx, "server.crt", SSL_FILETYPE_PEM) != 1 ||
+        SSL_CTX_use_PrivateKey_file(ctx, "server.key", SSL_FILETYPE_PEM) != 1 ||
+        SSL_CTX_check_private_key(ctx) != 1) {
+        fprintf(stderr, "TLS setup failed. Check server.crt and server.key.\n");
         ERR_print_errors_fp(stderr);
         SSL_CTX_free(ctx);
         return 1;
     }
-
-    int server = createListener(port);
-
-    if (server < 0)
-    {
+    int listener = socket(AF_INET, SOCK_STREAM, 0);
+    if (listener < 0) {
+        perror("socket");
         SSL_CTX_free(ctx);
         return 1;
     }
-
-    printf("TLS server listening on %s\n", port);
-
-    while (1)
-    {
-        int client = accept(server, NULL, NULL);
-
-        if (client < 0)
-        {
-            if (errno == EINTR)
-                continue;
-
+    int reuse = 1;
+    if (setsockopt(listener, SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof(reuse)) != 0) {
+        perror("setsockopt");
+        close(listener);
+        SSL_CTX_free(ctx);
+        return 1;
+    }
+    struct sockaddr_in address = {0};
+    address.sin_family = AF_INET;
+    address.sin_port = htons(PORT);
+    address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    if (bind(listener, (struct sockaddr *)&address, sizeof(address)) != 0 ||
+        listen(listener, 8) != 0) {
+        perror("bind/listen");
+        close(listener);
+        SSL_CTX_free(ctx);
+        return 1;
+    }
+    printf("TLS server listening on localhost:%d\n", PORT);
+    printf("Initial available: %d %d %d\n", available[0], available[1], available[2]);
+    for (;;) {
+        int fd = accept(listener, NULL, NULL);
+        if (fd < 0) {
+            if (errno == EINTR) continue;
+            perror("accept");
             break;
         }
-
-        serveClient(client, ctx, token, id);
+        SSL *ssl = SSL_new(ctx);
+        if (ssl == NULL || !setTimeouts(fd) || SSL_set_fd(ssl, fd) != 1) {
+            fprintf(stderr, "Client setup failed.\n");
+        } else if (SSL_accept(ssl) != 1) {
+            fprintf(stderr, "TLS handshake failed or client disconnected.\n");
+        } else {
+            char line[LINE_SIZE], reply[LINE_SIZE];
+            int result = receiveLine(ssl, line);
+            if (result == 0) {
+                printf("Client disconnected or timed out before a complete request.\n");
+            } else {
+                if (result < 0) strcpy(reply, "ERROR MALFORMED\n");
+                else handleRequest(line, reply);
+                if (strncmp(reply, "ERROR", 5) == 0) printf("Rejected: %s", reply);
+                if (!sendLine(ssl, reply))
+                    fprintf(stderr, "Client disconnected before response delivery.\n");
+            }
+            OPENSSL_cleanse(line, sizeof(line));
+            SSL_shutdown(ssl);
+        }
+        SSL_free(ssl);
+        close(fd);
     }
-
-    close(server);
+    close(listener);
     SSL_CTX_free(ctx);
-    return 0;
+    return 1;
 }
 
-static int runClient(
-    const char *host, const char *port,
-    const char *ca, const char *id,
-    int pid, int req[R])
+int runClient(char *arguments[])
 {
-    const char *token = getenv("OSLAND_TOKEN");
-
-    if (!token || strlen(token) < 16 ||
-        !validId(id))
+    int pid, request[R];
+    const char *token = getenv("BANKER_TOKEN");
+    if (!validToken(token)) {
+        fprintf(stderr, "Set BANKER_TOKEN to a 64-character hexadecimal token.\n");
         return 1;
-
+    }
+    if (!readNumber(arguments[0], P - 1, &pid)) {
+        fprintf(stderr, "Invalid process ID.\n");
+        return 1;
+    }
+    for (int j = 0; j < R; j++) {
+        if (!readNumber(arguments[j + 1], INT_MAX, &request[j])) {
+            fprintf(stderr, "Resource counts must be non-negative integers.\n");
+            return 1;
+        }
+    }
     SSL_CTX *ctx = SSL_CTX_new(TLS_client_method());
-
-    if (!ctx)
-        return 1;
-
-    SSL_CTX_set_min_proto_version(
-        ctx, TLS1_2_VERSION);
-
+    if (ctx == NULL) return 1;
     SSL_CTX_set_verify(ctx, SSL_VERIFY_PEER, NULL);
-
-    if (SSL_CTX_load_verify_locations(
-            ctx, ca, NULL) != 1)
-    {
+    if (!SSL_CTX_set_min_proto_version(ctx, TLS1_2_VERSION) ||
+        SSL_CTX_load_verify_locations(ctx, "server.crt", NULL) != 1) {
+        fprintf(stderr, "Cannot load trusted server certificate.\n");
         SSL_CTX_free(ctx);
         return 1;
     }
-
-    struct addrinfo hints, *list, *p;
-    int fd = -1, result = 1;
-
-    memset(&hints, 0, sizeof(hints));
-
-    hints.ai_family = AF_UNSPEC;
-    hints.ai_socktype = SOCK_STREAM;
-
-    if (getaddrinfo(host, port, &hints, &list) != 0)
-    {
+    int fd = socket(AF_INET, SOCK_STREAM, 0);
+    if (fd < 0) {
+        perror("socket");
         SSL_CTX_free(ctx);
         return 1;
     }
-
-    for (p = list; p; p = p->ai_next)
-    {
-        fd = socket(p->ai_family,
-                    p->ai_socktype,
-                    p->ai_protocol);
-
-        if (fd >= 0 &&
-            connect(fd, p->ai_addr, p->ai_addrlen) == 0)
-            break;
-
-        if (fd >= 0)
-            close(fd);
-
-        fd = -1;
-    }
-
-    freeaddrinfo(list);
-
-    if (fd < 0)
-    {
+    struct sockaddr_in address = {0};
+    address.sin_family = AF_INET;
+    address.sin_port = htons(PORT);
+    address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    if (!setTimeouts(fd) || connect(fd, (struct sockaddr *)&address, sizeof(address)) != 0) {
+        perror("connect/setup");
+        close(fd);
         SSL_CTX_free(ctx);
         return 1;
     }
-
     SSL *ssl = SSL_new(ctx);
-    char line[BUFFER], message[BUFFER];
-
-    if (!ssl)
-        goto cleanup;
-
-    SSL_set_fd(ssl, fd);
-
-    if (SSL_set1_host(ssl, host) != 1 ||
-        SSL_connect(ssl) != 1)
-        goto cleanup;
-
-    snprintf(message, sizeof(message),
-             "AUTH %s %s\n", id, token);
-
-    if (!tlsWrite(ssl, message) ||
-        !tlsReadLine(ssl, line, sizeof(line)))
-        goto cleanup;
-
-    puts(line);
-
-    if (strcmp(line, "AUTH OK") != 0)
-        goto cleanup;
-
-    snprintf(message, sizeof(message),
-             "REQUEST %d %d %d %d\n",
-             pid, req[0], req[1], req[2]);
-
-    if (!tlsWrite(ssl, message) ||
-        !tlsReadLine(ssl, line, sizeof(line)))
-        goto cleanup;
-
-    puts(line);
-    result = 0;
-
-cleanup:
-    if (ssl)
-    {
+    int status = 1;
+    if (ssl == NULL || SSL_set_fd(ssl, fd) != 1 ||
+        SSL_set_tlsext_host_name(ssl, "localhost") != 1 ||
+        SSL_set1_host(ssl, "localhost") != 1 || SSL_connect(ssl) != 1) {
+        fprintf(stderr, "TLS connection or certificate verification failed.\n");
+        ERR_print_errors_fp(stderr);
+    } else {
+        char line[LINE_SIZE], reply[LINE_SIZE];
+        printf("Connected using %s (server certificate verified).\n", SSL_get_version(ssl));
+        snprintf(line, sizeof(line), "REQUEST %s %d %d %d %d\n",
+                 token, pid, request[0], request[1], request[2]);
+        if (sendLine(ssl, line) && receiveLine(ssl, reply) == 1) {
+            printf("Server: %s\n", reply);
+            status = strncmp(reply, "GRANTED ", 8) == 0 ? 0 : 2;
+        } else {
+            fprintf(stderr, "No complete response. Allocation outcome may be unknown; do not retry blindly.\n");
+        }
+        OPENSSL_cleanse(line, sizeof(line));
         SSL_shutdown(ssl);
-        SSL_free(ssl);
     }
-
+    SSL_free(ssl);
     close(fd);
     SSL_CTX_free(ctx);
-
-    return result;
+    return status;
 }
 
 /* =================================================
    MAIN FUNCTION
    ================================================= */
-
 int main(int argc, char *argv[])
 {
     signal(SIGPIPE, SIG_IGN);
-
-    if (argc == 1)
-    {
-        localMenu();
-        return 0;
-    }
-
-    if (argc == 5 &&
-        strcmp(argv[1], "server") == 0)
-        return runServer(argv[2], argv[3], argv[4]);
-
-    if (argc == 10 &&
-        strcmp(argv[1], "client") == 0)
-    {
-        int values[4];
-        char *end;
-
-        for (int i = 0; i < 4; i++)
-        {
-            errno = 0;
-            long n = strtol(argv[i + 6], &end, 10);
-
-            if (errno || end == argv[i + 6] ||
-                *end || n < 0 || n > INT_MAX)
-            {
-                fprintf(stderr, "Invalid numeric input\n");
-                return 1;
-            }
-
-            values[i] = (int)n;
-        }
-
-        int req[R] = {
-            values[1], values[2], values[3]
-        };
-
-        return runClient(
-            argv[2], argv[3], argv[4], argv[5],
-            values[0], req);
-    }
-
-    fprintf(stderr, "Invalid arguments\n");
+    setvbuf(stdout, NULL, _IOLBF, 0);
+    if (argc == 1) return localMenu();
+    if (argc == 2 && strcmp(argv[1], "server") == 0) return runServer();
+    if (argc == 6 && strcmp(argv[1], "client") == 0) return runClient(&argv[2]);
+    fprintf(stderr, "Usage: %s [server | client PID A B C]\n", argv[0]);
     return 1;
 }
