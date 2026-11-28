@@ -130,6 +130,7 @@ void calculateNeed(void)
    3. Available + allocated = Total for each resource.
 
    Return 1 if valid, otherwise 0.
+   TODO 2 BELOW:
 */
 
 int validateState(void)
