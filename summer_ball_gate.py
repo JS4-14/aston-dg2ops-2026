@@ -309,7 +309,13 @@ def hub(request):
                 print("*** DUPLICATE ENTRY ... ***")              #  "*** DUPLICATE ENTRY ... ***"                                 
                                                         
     # Step 3: reply with the full list: ticket id -> first gate of entry
-    return ...                          # TODO 3.3: {"all": {each ticket id in hub_list: the min() of its gates}}
+    # Step 3: reply with the full list: ticket id -> first gate of entry
+    all_entries = {}
+    for ticket_id in hub_list: #iterates through the ticket ids 
+        gates = hub_list[ticket_id] #looks up the relevant set of gates for the ticket in hub_list
+        all_entries[ticket_id] = min(gates) # the minimum/lowest gate number is picked and saved to the new dictionary 
+    return {"all": all_entries}                 # TODO 3.3: {"all": {each ticket id in hub_list: the min() of its gates}}
+                          
 
 
 class Scanner:
@@ -359,13 +365,19 @@ class Scanner:
             print(f"   [SCANNER {self.gate}]  network unavailable - hub not reachable")
             return
         # Step 1: build the message (gate number and local entries) and add its HMAC
-        mine = []                          # TODO 3.4: the ticket ids in self.seen whose gate is self.gate
+        mine = []
+        for ticket_id, gate in self.seen.items():
+            if gate == self.gate:
+                mine.append(ticket_id)                          # TODO 3.4: the ticket ids in self.seen whose gate is self.gate
         message = {"gate": self.gate, "entries": mine}    # TODO 3.4: a dict with "gate" (self.gate) and "entries" (mine)
         message["mac"] = make_mac(message)                # TODO 3.4: the HMAC of the message (TODO 3.2)
         print(f"   [SCANNER {self.gate}]  -> HUB: local entries {mine}")
+
         # Step 2: send the message, then merge the entries of other gates
-        reply = ...                         # TODO 3.4: ask() the HUB with the message (no TLS: the HMAC protects it)
-        ...                                 # TODO 3.4: for each ticket_id, gate in reply["all"].items():
+        reply = ask(HUB, message)                         # TODO 3.4: ask() the HUB with the message (no TLS: the HMAC protects it)
+        for ticket_id, gate in reply["all"].items():
+            if ticket_id not in self.seen:
+                self.seen[ticket_id] = gate                                 # TODO 3.4: for each ticket_id, gate in reply["all"].items():
                                             #           add it to self.seen if it is new (.setdefault)
         print(f"   [SCANNER {self.gate}]  <- HUB: entry list {self.seen}")
 
