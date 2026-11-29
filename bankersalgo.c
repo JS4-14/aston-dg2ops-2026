@@ -117,7 +117,14 @@ int need[P][R];
 
 void calculateNeed(void)
 {
-    /* TODO 1: Write your code here */
+    /* TODO 1: Fayaazs code for todo1 */
+    for (int r= 0; r < P; r= r+ 1) //The first loop that starts r (for rows of the matrix) at 0 and + by 1 until less than P
+    {
+        for (int c= 0; c< R; c= c+ 1) //The nested loop that starts c(for column) at 0 and adds by 1 until less than R.
+        {
+            need[r][c]= maximum[r][c]- allocation[r][c]; //Need Matrix calculation= maximun[r][c]-allocation[r][c]. r and c in this context refer to the row and column of the matrix.
+        }
+    }
 }
 
 /* =================================================
@@ -182,9 +189,52 @@ int validateState(void)
 
 int safetyAlgorithm(int safeSequence[P])
 {
-    /* TODO 3: Write your code here */
+    /* TODO 3: Fayaazs todo3 code*/
+    int work[R]; // an array called work with R elements 
+    int finish[P]={0}; //array called finsih with elements P starting at 0 (false)
+    int count = 0; //count starting at 0
 
-    return 0;
+    for (int j=0; j< R; j = j+1) //for loop where int j at 0 and increments by +1 until less than R
+        work[j]= available[j]; //work is available
+
+    while (count < P) //while count less than p:
+    {
+        int progress = 0; //progress starting at 0 (false)
+
+        for (int i=0; i<P; i= i+1) //checks through processes, i, starting at 0 and + 1 until less than P. 
+        {
+            if (finish[i]) //if process i done,
+                continue; //continue to next process
+
+            int ok=1; //ok starts at 1 so is true, means process i can execute
+            for (int j=0; j<R; j=j+1) //checks for process i throughh every resource.
+            {
+                if (need[i][j] > work[j]) // if need is greater than work for the resource,
+                {
+                    ok=0; //can't run so ok set to 0/false
+                    break; //breaks loop and stops checking the resources
+                }
+            }
+            if (ok) //if need less than work for resource, i can execute so ok = true
+            {
+                for (int j=0; j<R; j=j+1) //searches through resources again
+                {
+                    work[j]=work[j]+allocation[i][j]; //process finished so work added to allocation 
+                }
+                finish [i] = 1; //process finished so finish is set to true/1
+                safeSequence[count] = i; //stores process id in safeSequence at count 
+                progress = 1; //also set to true as finished a process so progress made
+                count=count+1; //count increased by 1
+
+                }
+            }
+
+            if (!progress) //if progress is false, this means no process could execute so in a unsafe state
+            {
+                return 0; //returns 0 as in a unsafe state
+            }
+        }
+        return 1; //otherwise if processes finished returns 1 as in a safe state
 }
 
 /* =================================================
