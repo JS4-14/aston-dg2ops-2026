@@ -136,7 +136,7 @@ void calculateNeed(void)
 int validateState(void)
 {
     for (int j = 0; j < R; j++) {
-        /* Available pool cannot be negative */
+        /* Available pool cannot be negative / none available */
         if (available[j] < 0) {
             return 0;
         }
@@ -144,7 +144,8 @@ int validateState(void)
         int allocatedSum = 0;
 
         for (int i = 0; i < P; i++) {
-            /* Holdings must be non-negative and within declared maximum */
+
+            /* checks that each processes allocation of the current resource is within the maximum for it */
             if (allocation[i][j] < 0 || allocation[i][j] > maximum[i][j]) {
                 return 0;
             }
@@ -152,7 +153,7 @@ int validateState(void)
             allocatedSum += allocation[i][j];
         }
 
-        /* Enforce conservation of resources across the system */
+        /* Check that all resources are checked  */
         if (available[j] + allocatedSum != total[j]) {
             return 0;
         }
@@ -226,20 +227,21 @@ int releaseResources(int pid, int release[R])
     return 0;
     }
 
+    /* validate so that partial resources arent released to the pool of available resources */
     for (int j = 0; j < R; j++) {
         
         if (release[j] < 0 || release[j] > allocation[pid][j]) {
-
             return 0;
-        }  
+        }
+    }
 
-    for (int j = 0; j < R; j++) {
-        
-        allocation[pid][j] - release[j];
+    /* returning the released resources back to the available pool */
+    for (int j = 0; j < R; j++) {     
+        allocation[pid][j] -= release[j];
         available[j] += release[j];
     }
     return 1;
-    }
+    
 }
 
 /* =================================================
