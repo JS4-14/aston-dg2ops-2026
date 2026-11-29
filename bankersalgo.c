@@ -204,8 +204,44 @@ int safetyAlgorithm(int safeSequence[P])
 
 int requestResources(int pid, int request[R])
 {
-    /* TODO 4: Write your code here */
+    int sequence[P];
 
+    if (pid < 0 || pid >= P || request == NULL || !validateState()) {
+        return 0;
+    }
+
+    calculateNeed();
+
+    for (int j = 0; j < R; j++) {
+        if (request[j] < 0 || request[j] > need[pid][j] ||
+            request[j] > available[j]) {
+            return 0;
+        }
+    }
+
+    for (int j = 0; j < R; j++) {
+        available[j] -= request[j];
+        allocation[pid][j] += request[j];
+    }
+
+    calculateNeed();
+
+    if (safetyAlgorithm(sequence)) {
+        printf("System remains SAFE.\nSafe sequence: ");
+        for (int i = 0; i < P; i++) {
+            printf("P%d ", sequence[i]);
+        }
+        printf("\n");
+        return 1;
+    }
+
+    for (int j = 0; j < R; j++) {
+        available[j] += request[j];
+        allocation[pid][j] -= request[j];
+    }
+
+    calculateNeed();
+    printf("Unsafe state detected. Allocation rolled back.\n");
     return 0;
 }
 
@@ -260,7 +296,27 @@ int releaseResources(int pid, int release[R])
 
 void displayState(void)
 {
-    /* TODO 6: Write your code here */
+    /* Calculate the latest Need values before displaying them. */
+    calculateNeed();
+
+    printf("\n%-10s %-17s %-17s %-17s\n",
+           "Process", "Allocation (A B C)", "Maximum (A B C)", "Need (A B C)");
+    printf("----------------------------------------------------------------\n");
+
+    /* Show each process and its three resource values. */
+    for (int i = 0; i < P; i++) {
+        printf("P%-9d %-2d %-2d %-11d %-2d %-2d %-11d %-2d %-2d %-2d\n",
+               i,
+               allocation[i][0], allocation[i][1], allocation[i][2],
+               maximum[i][0], maximum[i][1], maximum[i][2],
+               need[i][0], need[i][1], need[i][2]);
+    }
+
+    /* Show the resources left in the system and the total resources. */
+    printf("\nAvailable (A B C): %d %d %d\n",
+           available[0], available[1], available[2]);
+    printf("Total     (A B C): %d %d %d\n",
+           total[0], total[1], total[2]);
 }
 
 /* =================================================
