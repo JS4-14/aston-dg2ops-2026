@@ -292,16 +292,22 @@ def make_mac(message):
 def hub(request):
     """TODO 3.3  Handle a gate message {"gate": n, "entries": [ticket ids], "mac": ...}."""
     # Step 1: remove the HMAC from the message and verify it
-    mac = ...                           # TODO 3.3: remove "mac" from the message with request.pop("mac", "")
-    ...                                 # TODO 3.3: if mac does not match make_mac(request) (hmac.compare_digest):
+    mac = request.pop("mac", "")                         # TODO 3.3: remove "mac" from the message with request.pop("mac", "")
+    if not hmac.compare_digest(mac, make_mac(request)):  # TODO 3.3: if mac does not match make_mac(request) (hmac.compare_digest):
                                         #           print a message and return {"error": "REJECTED - bad HMAC"}
+        print("REJECTED - bad HMAC")
+        return {"error": "REJECTED - bad HMAC"}
+    
     print(f"   [HUB]        HMAC verified: gate {request['gate']} reports {request['entries']}")
     # Step 2: record which gates admitted each ticket; two gates indicate a duplicate entry
     for ticket_id in request["entries"]:
-        ...                             # TODO 3.3: gates = hub_list.setdefault(ticket_id, set());
-                                        #           if request["gate"] is not in gates, add it, and if gates
-                                        #           now has 2 entries: alerts.append(ticket_id) and print
-                                        #           "*** DUPLICATE ENTRY ... ***"
+        gates = hub_list.setdefault(ticket_id, set())  # TODO 3.3: gates = hub_list.setdefault(ticket_id, set());
+        if request["gate"] not in gates:
+            gates.add(request["gate"])                              #  if request["gate"] is not in gates, add it, and if gates
+            if len(gates) == 2:
+                alerts.append(ticket_id)                          #  now has 2 entries: alerts.append(ticket_id) and print
+                print("*** DUPLICATE ENTRY ... ***")              #  "*** DUPLICATE ENTRY ... ***"                                 
+                                                        
     # Step 3: reply with the full list: ticket id -> first gate of entry
     return ...                          # TODO 3.3: {"all": {each ticket id in hub_list: the min() of its gates}}
 
@@ -335,10 +341,15 @@ class Scanner:
         ...                                 # TODO 2.6: if the code is not current (self.code_is_fresh),
                                             #           return "INVALID - code expired"
         # Gate 3: reject a ticket that has already been admitted; otherwise record it
+        
+        # TODO 3.1 code: 
         if ticket_id in self.seen:
+            # if the ticket has already been viewed in gate 
             return f"REFUSED - already admitted at Gate {self.seen[ticket_id]}"
         else:
             self.seen[ticket_id] = self.gate
+
+
         print(f"   [SCANNER {self.gate}]  entry list: {self.seen}")
         return "VALID - " + details["name"]
 
