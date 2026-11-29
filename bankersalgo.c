@@ -117,7 +117,14 @@ int need[P][R];
 
 void calculateNeed(void)
 {
-    /* TODO 1: Write your code here */
+    /* TODO 1: Fayaazs code for todo1 */
+    for (int r= 0; r < P; r= r+ 1) //The first loop that starts r (for rows of the matrix) at 0 and + by 1 until less than P
+    {
+        for (int c= 0; c< R; c= c+ 1) //The nested loop that starts c(for column) at 0 and adds by 1 until less than R.
+        {
+            need[r][c]= maximum[r][c]- allocation[r][c]; //Need Matrix calculation= maximun[r][c]-allocation[r][c]. r and c in this context refer to the row and column of the matrix.
+        }
+    }
 }
 
 /* =================================================
@@ -136,7 +143,7 @@ void calculateNeed(void)
 int validateState(void)
 {
     for (int j = 0; j < R; j++) {
-        /* Available pool cannot be negative / none available */
+        /* Available pool cannot be negative */
         if (available[j] < 0) {
             return 0;
         }
@@ -144,8 +151,7 @@ int validateState(void)
         int allocatedSum = 0;
 
         for (int i = 0; i < P; i++) {
-
-            /* checks that each processes allocation of the current resource is within the maximum for it */
+            /* Holdings must be non-negative and within declared maximum */
             if (allocation[i][j] < 0 || allocation[i][j] > maximum[i][j]) {
                 return 0;
             }
@@ -153,7 +159,7 @@ int validateState(void)
             allocatedSum += allocation[i][j];
         }
 
-        /* Check that all resources are checked  */
+        /* Enforce conservation of resources across the system */
         if (available[j] + allocatedSum != total[j]) {
             return 0;
         }
@@ -182,9 +188,52 @@ int validateState(void)
 
 int safetyAlgorithm(int safeSequence[P])
 {
-    /* TODO 3: Write your code here */
+    /* TODO 3: Fayaazs todo3 code*/
+    int work[R]; // an array called work with R elements 
+    int finish[P]={0}; //array called finsih with elements P starting at 0 (false)
+    int count = 0; //count starting at 0
 
-    return 0;
+    for (int j=0; j< R; j = j+1) //for loop where int j at 0 and increments by +1 until less than R
+        work[j]= available[j]; //work is available
+
+    while (count < P) //while count less than p:
+    {
+        int progress = 0; //progress starting at 0 (false)
+
+        for (int i=0; i<P; i= i+1) //checks through processes, i, starting at 0 and + 1 until less than P. 
+        {
+            if (finish[i]) //if process i done,
+                continue; //continue to next process
+
+            int ok=1; //ok starts at 1 so is true, means process i can execute
+            for (int j=0; j<R; j=j+1) //checks for process i throughh every resource.
+            {
+                if (need[i][j] > work[j]) // if need is greater than work for the resource,
+                {
+                    ok=0; //can't run so ok set to 0/false
+                    break; //breaks loop and stops checking the resources
+                }
+            }
+            if (ok) //if need less than work for resource, i can execute so ok = true
+            {
+                for (int j=0; j<R; j=j+1) //searches through resources again
+                {
+                    work[j]=work[j]+allocation[i][j]; //process finished so work added to allocation 
+                }
+                finish [i] = 1; //process finished so finish is set to true/1
+                safeSequence[count] = i; //stores process id in safeSequence at count 
+                progress = 1; //also set to true as finished a process so progress made
+                count=count+1; //count increased by 1
+
+                }
+            }
+
+            if (!progress) //if progress is false, this means no process could execute so in a unsafe state
+            {
+                return 0; //returns 0 as in a unsafe state
+            }
+        }
+        return 1; //otherwise if processes finished returns 1 as in a safe state
 }
 
 /* =================================================
@@ -204,44 +253,8 @@ int safetyAlgorithm(int safeSequence[P])
 
 int requestResources(int pid, int request[R])
 {
-    int sequence[P];
+    /* TODO 4: Write your code here */
 
-    if (pid < 0 || pid >= P || request == NULL || !validateState()) {
-        return 0;
-    }
-
-    calculateNeed();
-
-    for (int j = 0; j < R; j++) {
-        if (request[j] < 0 || request[j] > need[pid][j] ||
-            request[j] > available[j]) {
-            return 0;
-        }
-    }
-
-    for (int j = 0; j < R; j++) {
-        available[j] -= request[j];
-        allocation[pid][j] += request[j];
-    }
-
-    calculateNeed();
-
-    if (safetyAlgorithm(sequence)) {
-        printf("System remains SAFE.\nSafe sequence: ");
-        for (int i = 0; i < P; i++) {
-            printf("P%d ", sequence[i]);
-        }
-        printf("\n");
-        return 1;
-    }
-
-    for (int j = 0; j < R; j++) {
-        available[j] += request[j];
-        allocation[pid][j] -= request[j];
-    }
-
-    calculateNeed();
-    printf("Unsafe state detected. Allocation rolled back.\n");
     return 0;
 }
 
@@ -263,21 +276,20 @@ int releaseResources(int pid, int release[R])
     return 0;
     }
 
-    /* validate so that partial resources arent released to the pool of available resources */
     for (int j = 0; j < R; j++) {
         
         if (release[j] < 0 || release[j] > allocation[pid][j]) {
-            return 0;
-        }
-    }
 
-    /* returning the released resources back to the available pool */
-    for (int j = 0; j < R; j++) {     
-        allocation[pid][j] -= release[j];
+            return 0;
+        }  
+
+    for (int j = 0; j < R; j++) {
+        
+        allocation[pid][j] - release[j];
         available[j] += release[j];
     }
     return 1;
-    
+    }
 }
 
 /* =================================================
@@ -296,27 +308,7 @@ int releaseResources(int pid, int release[R])
 
 void displayState(void)
 {
-    /* Calculate the latest Need values before displaying them. */
-    calculateNeed();
-
-    printf("\n%-10s %-17s %-17s %-17s\n",
-           "Process", "Allocation (A B C)", "Maximum (A B C)", "Need (A B C)");
-    printf("----------------------------------------------------------------\n");
-
-    /* Show each process and its three resource values. */
-    for (int i = 0; i < P; i++) {
-        printf("P%-9d %-2d %-2d %-11d %-2d %-2d %-11d %-2d %-2d %-2d\n",
-               i,
-               allocation[i][0], allocation[i][1], allocation[i][2],
-               maximum[i][0], maximum[i][1], maximum[i][2],
-               need[i][0], need[i][1], need[i][2]);
-    }
-
-    /* Show the resources left in the system and the total resources. */
-    printf("\nAvailable (A B C): %d %d %d\n",
-           available[0], available[1], available[2]);
-    printf("Total     (A B C): %d %d %d\n",
-           total[0], total[1], total[2]);
+    /* TODO 6: Write your code here */
 }
 
 /* =================================================
