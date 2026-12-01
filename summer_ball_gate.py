@@ -130,14 +130,14 @@ def edit_name(ticket, new_name):
 def totp(secret, t, step=STEP, digits=DIGITS):
     """TODO 2.1  RFC 6238: the code for time t. It changes every `step` seconds."""
     # Step 1: the number of the time slot, packed as 8 bytes (big-endian)
-    counter = ...                       # TODO 2.1: struct.pack(">Q", ...) of the slot number int(t // step)
+    counter = struct.pack(">Q", int(t // step))# TODO 2.1: struct.pack(">Q", ...) of the slot number int(t // step)
     # Step 2: HMAC-SHA1 of the counter, with the secret as the key
-    mac = ...                           # TODO 2.1: hmac.new(key, data, hashlib.sha1).digest()
+    mac = hmac.new(secret, counter, hashlib.sha1).digest()# TODO 2.1: hmac.new(key, data, hashlib.sha1).digest()
     # Step 3: "dynamic truncation" (RFC 4226): the last byte gives where to take 4 bytes from
-    i = ...                             # TODO 2.1: the last byte of mac, AND 0x0F
-    number = ...                        # TODO 2.1: int.from_bytes() of the 4 bytes from i ("big"), AND 0x7FFFFFFF
+    i = mac[-1] & 0x0f# TODO 2.1: the last byte of mac, AND 0x0F
+    number = int.from_bytes(mac[i:i + 4], "big") & 0x7FFFFFFF# TODO 2.1: int.from_bytes() of the 4 bytes from i ("big"), AND 0x7FFFFFFF
     # Step 4: keep the last `digits` digits, with leading zeros
-    return ...                          # TODO 2.1: number % 10 ** digits, as text; .zfill(digits) adds the zeros
+    return str(number % (10 ** digits)).zfill(digits)# TODO 2.1: number % 10 ** digits, as text; .zfill(digits) adds the zeros
 
 
 def ticket_secret(ticket_id):              # each ticket has its own TOTP secret
@@ -146,30 +146,30 @@ def ticket_secret(ticket_id):              # each ticket has its own TOTP secret
 
 def save_qr(text, filename):
     """TODO 2.2  Save the text as a QR image."""
-    ...                                 # TODO 2.2: qrcode.make(text) gives an image with a .save(filename) method
+    qrcode.make(text).save(filename)# TODO 2.2: qrcode.make(text) gives an image with a .save(filename) method
     print(f"   [WALLET]     QR image saved as {filename}")
 
 
 def read_qr(filename):
     """TODO 2.2  Read the text from a QR image."""
-    text, _, _ = ...                    # TODO 2.2: cv2.QRCodeDetectorAruco().detectAndDecode() of cv2.imread(filename)
+    text, _, _ = cv2.QRCodeDetectorAruco().detectAndDecode(cv2.imread(filename))# TODO 2.2: cv2.QRCodeDetectorAruco().detectAndDecode() of cv2.imread(filename)
     print(f"   [SCANNER]    {filename} read: {len(text)} characters")
     return text
 
 
 def server_tls_context():
     """TODO 2.3  Server TLS context for the box office: load its certificate and private key."""
-    context = ...                       # TODO 2.3: ssl.SSLContext() for a server
-    ...                                 # TODO 2.3: reject versions older than TLS 1.2 (.minimum_version)
-    ...                                 # TODO 2.3: load box.crt and box.key with .load_cert_chain()
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)# TODO 2.3: ssl.SSLContext() for a server
+    context.minimum_version = ssl.TLSVersion.TLSv1_2# TODO 2.3: reject versions older than TLS 1.2 (.minimum_version)
+    context.load_cert_chain("box.crt", "box.key")# TODO 2.3: load box.crt and box.key with .load_cert_chain()
     return context
 
 
 def client_tls_context():
     """TODO 2.3  Client TLS context for the wallet: trust only the box office certificate."""
-    context = ...                       # TODO 2.3: ssl.SSLContext() for a client
-    ...                                 # TODO 2.3: reject versions older than TLS 1.2 (.minimum_version)
-    ...                                 # TODO 2.3: trust only box.crt, with .load_verify_locations()
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)# TODO 2.3: ssl.SSLContext() for a client
+    context.minimum_version = ssl.TLSVersion.TLSv1_2# TODO 2.3: reject versions older than TLS 1.2 (.minimum_version)
+    context.load_verify_locations("box.crt")# TODO 2.3: trust only box.crt, with .load_verify_locations()
     return context
 
 
@@ -236,19 +236,21 @@ def sell(name):
 def box_office(request):
     """TODO 2.4  Handle a request {"order_code": ...}. Each order code can be used only once."""
     print(f"   [BOX OFFICE] ticket requested with order code {request['order_code']}")
-    code_hash = ...                     # TODO 2.4: SHA-256 of the order code as hex text (as in sell())
+    code_hash = hashlib.sha256(request["order_code"].encode()).hexdigest()# TODO 2.4: SHA-256 of the order code as hex text (as in sell())
     # Step 1: reject an order code that has already been used
-    ...                                 # TODO 2.4: if code_hash is in used_codes: print a message
-                                        #           and return {"error": "order code already used"}
+    if code_hash in used_codes:
+        print("  [BOX OFFICE] order code already used")# TODO 2.4: if code_hash is in used_codes: print a message
+        return {"error": "order code already used"}#and return {"error": "order code already used"}
     # Step 2: reject an unknown order code
-    ...                                 # TODO 2.4: if code_hash is not in orders: print a message
-                                        #           and return {"error": "unknown order code"}
+    if code_hash not in orders:
+        print("   [BOX OFFICE] unknown order code")# TODO 2.4: if code_hash is not in orders: print a message
+        return {"error": "unknown order code"}#and return {"error": "unknown order code"}
     # Step 3: mark the code as used, then return the signed ticket and its secret
-    ...                                 # TODO 2.4: add code_hash to used_codes so that it cannot be reused
-    ticket_id = ...                     # TODO 2.4: look the ticket id up in orders
+    used_codes.add(code_hash)# TODO 2.4: add code_hash to used_codes so that it cannot be reused
+    ticket_id = orders[code_hash]# TODO 2.4: look the ticket id up in orders
     print(f"   [BOX OFFICE] order code accepted - sending {ticket_id}; code marked as used")
-    return ...                          # TODO 2.4: {"ticket": make_ticket(...) for the holder in names,
-                                        #            "secret": ticket_secret(ticket_id) as text with b64()}
+    return {"ticket": make_ticket(ticket_id, names[ticket_id]),# TODO 2.4: {"ticket": make_ticket(...) for the holder in names,
+            "secret": b64(ticket_secret(ticket_id))}
 
 
 # ----------------------------------------------------------------- WALLET (mobile device)
@@ -260,21 +262,23 @@ class Wallet:
         """TODO 2.5  Download the ticket from the box office over TLS using a one-time order code."""
         print(f"   [WALLET]     {self.owner}: requesting ticket from the box office over TLS")
         # Step 1: send the order code to the box office over TLS
-        reply = ...                         # TODO 2.5: ask() the BOX_OFFICE {"order_code": order_code}, with tls=True
+        reply = ask(BOX_OFFICE, {"order_code": order_code}, tls = True)# TODO 2.5: ask() the BOX_OFFICE {"order_code": order_code}, with tls=True
         # Step 2: if the box office rejected the request, return the reason
-        ...                                 # TODO 2.5: if "error" is in reply, return "REFUSED - " + the error
+        if "error" in reply:
+            return "REFUSED - " + reply["error"]# TODO 2.5: if "error" is in reply, return "REFUSED - " + the error
         # Step 3: store the ticket, and the secret as bytes
-        self.ticket, self.secret = ...      # TODO 2.5: reply["ticket"], and unb64() of reply["secret"]
+        self.ticket = reply["ticket"]
+        self.secret = unb64(reply["secret"])# TODO 2.5: reply["ticket"], and unb64() of reply["secret"]
         return "Ticket downloaded"
 
     def show(self, filename, t=None):
         """TODO 2.5  Create the QR image: ticket + "." + the code for time t."""
         t = time.time() if t is None else t
         # Step 1: the code for time t
-        code = ...                          # TODO 2.5: totp() of self.secret for time t
+        code = totp(self.secret, t)# TODO 2.5: totp() of self.secret for time t
         print(f"   [WALLET]     code at {time.strftime('%H:%M:%S', time.localtime(t))} is {code}")
         # Step 2: save the QR image
-        ...                                 # TODO 2.5: save_qr() of self.ticket + "." + code, as filename
+        save_qr(self.ticket + "." + code, filename)# TODO 2.5: save_qr() of self.ticket + "." + code, as filename
 
 
 # =============================================================================
