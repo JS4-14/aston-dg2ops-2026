@@ -254,45 +254,37 @@ int safetyAlgorithm(int safeSequence[P])
 
 int requestResources(int pid, int request[R])
 {
+    /* TODO 4: Write your code here */
     int sequence[P];
-
-    if (pid < 0 || pid >= P || request == NULL || !validateState()) {
+    if (pid < 0 || pid >= P) {
         return 0;
     }
-
+    if (validateState() == 0) {
+        return 0;
+    }
     calculateNeed();
 
-    for (int j = 0; j < R; j++) {
-        if (request[j] < 0 || request[j] > need[pid][j] ||
-            request[j] > available[j]) {
+for (int r = 0; r < R; r++) {
+        if (request[r] < 0 || request[r] > need[pid][r] || request[r] > available[r]) {
             return 0;
         }
     }
-
-    for (int j = 0; j < R; j++) {
-        available[j] -= request[j];
-        allocation[pid][j] += request[j];
+    for (int r = 0; r < R; r++) {
+        available[r] -= request[r];
+        allocation[pid][r] += request[r];
+        need[pid][r] -= request[r];
     }
 
-    calculateNeed();
-
-    if (safetyAlgorithm(sequence)) {
-        printf("System remains SAFE.\nSafe sequence: ");
-        for (int i = 0; i < P; i++) {
-            printf("P%d ", sequence[i]);
-        }
-        printf("\n");
-        return 1;
+if (!safetyAlgorithm(sequence)) {
+    for (int r = 0; r < R; r++) {
+        available[r] += request[r];
+        allocation[pid][r] -= request[r];
+        need[pid][r] += request[r];
     }
-
-    for (int j = 0; j < R; j++) {
-        available[j] += request[j];
-        allocation[pid][j] -= request[j];
-    }
-
-    calculateNeed();
-    printf("Unsafe state detected. Allocation rolled back.\n");
+    puts("State is unsafe. Allocation has been taken back.");
     return 0;
+}
+return 0;
 }
 
 /* =================================================
@@ -348,25 +340,36 @@ void displayState(void)
 {
     /* Calculate the latest Need values before displaying them. */
     calculateNeed();
+    putchar('\n');
+    printf("%-10s %-18s %-18s %-18s\n", "Process", "Allocation (A B C)", "Maximum (A B C)", "Need (A B C)");
+    puts("-------------------------------------------------------------------");
 
-    printf("\n%-10s %-17s %-17s %-17s\n",
-           "Process", "Allocation (A B C)", "Maximum (A B C)", "Need (A B C)");
-    printf("----------------------------------------------------------------\n");
-
-    /* Show each process and its three resource values. */
-    for (int i = 0; i < P; i++) {
-        printf("P%-9d %-2d %-2d %-11d %-2d %-2d %-11d %-2d %-2d %-2d\n",
-               i,
-               allocation[i][0], allocation[i][1], allocation[i][2],
-               maximum[i][0], maximum[i][1], maximum[i][2],
-               need[i][0], need[i][1], need[i][2]);
+    int i = 0;
+    while (i < P) {
+        printf("P%-9d ", i);
+        for (int j = 0; j < 3; ++j){
+            printf("%-3d", allocation[i][j]);
+        }
+        printf("        ");
+        for (int j = 0; j < 3; j++) {
+            printf("%-3d", maximum[i][j]);
+        }
+        printf("        ");
+        for (int j = 0; j < 3; j++) {
+            printf("%-3d", need[i][j]);
+        }
+        printf("\n");
+        i++;
     }
-
-    /* Show the resources left in the system and the total resources. */
-    printf("\nAvailable (A B C): %d %d %d\n",
-           available[0], available[1], available[2]);
-    printf("Total     (A B C): %d %d %d\n",
-           total[0], total[1], total[2]);
+    printf("\n%-18s ", "Available (A B C):");
+    for (int j = 0; j < 3; j++) {
+        printf("%-3d", available[j]);
+    }
+    printf("\n%-18s ", "Total (A B C):");
+    for (int j = 0; j < 3; j++) {
+        printf("%-3d", total[j]);
+    }
+    printf("\n");
 }
 
 /* =================================================
