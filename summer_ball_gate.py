@@ -347,25 +347,26 @@ class Scanner:
     def code_is_fresh(self, ticket_id, code, t):
         """TODO 2.6  Return True if the code matches the current or the previous time slot."""
         # Step 1: the ticket secret, and the expected codes for the current and previous time slots
-        secret = ...                        # TODO 2.6: ticket_secret() of the ticket id
-        now, before = ...                   # TODO 2.6: totp() of the secret for time t, and for time t - STEP
+        secret = ticket_secret(ticket_id)# TODO 2.6: ticket_secret() of the ticket id
+        now, before = totp(secret, t), totp(secret, t - STEP)# TODO 2.6: totp() of the secret for time t, and for time t - STEP
         print(f"   [SCANNER {self.gate}]  QR code value {code}; expected {now} (or previous {before})")
         # Step 2: compare in constant time with hmac.compare_digest
-        return ...                          # TODO 2.6: True if code matches now or before (hmac.compare_digest)
+        return hmac.compare_digest(code, now) or hmac.compare_digest(code, before)# TODO 2.6: True if code matches now or before (hmac.compare_digest)
 
     def scan(self, filename, t=None):
         """Check a QR image at this gate. Gate 1 and Gate 2 checks: TODO 2.6. Gate 3 check: TODO 3.1."""
         t = time.time() if t is None else t
         print(f"   [SCANNER {self.gate}]  scanning {filename}")
         # Read the QR image; its text is ticket + "." + code
-        ticket, _, code = ...               # TODO 2.6: read_qr(filename), then .rpartition(".") cuts off the code
+        ticket, _, code = read_qr(filename).rpartition(".")# TODO 2.6: read_qr(filename), then .rpartition(".") cuts off the code
         # Gate 1: verify the ticket signature
-        details = ...                       # TODO 2.6: check_ticket() of the ticket (TODO 1.2)
-        ...                                 # TODO 2.6: if details is None, return "INVALID - signature verification failed"
+        details = check_ticket(ticket)# TODO 2.6: check_ticket() of the ticket (TODO 1.2)
+        if details is None:
+            return "INVALID - signature verification failed"# TODO 2.6: if details is None, return "INVALID - signature verification failed"
         ticket_id = details["id"]
         # Gate 2: verify that the code is current
-        ...                                 # TODO 2.6: if the code is not current (self.code_is_fresh),
-                                            #           return "INVALID - code expired"
+        if not self.code_is_fresh(ticket_id, code, t):# TODO 2.6: if the code is not current (self.code_is_fresh),
+            return "INVALID - code expired"#return "INVALID - code expired"
         # Gate 3: reject a ticket that has already been admitted; otherwise record it
         
         # TODO 3.1 code: 
