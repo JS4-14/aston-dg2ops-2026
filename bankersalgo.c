@@ -284,7 +284,7 @@ if (!safetyAlgorithm(sequence)) {
     puts("State is unsafe. Allocation has been taken back.");
     return 0;
 }
-return 0;
+return 1;
 }
 
 /* =================================================
