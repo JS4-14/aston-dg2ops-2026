@@ -28,7 +28,7 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec, ed25519
 from cryptography.x509.oid import NameOID
 
-STUDENT_ID = "00000000"                    # student ID; determines the configuration below
+STUDENT_ID = "250477928"                    # student ID; determines the configuration below
 
 # Configuration derived from STUDENT_ID
 PERSONAL = hashlib.sha256(STUDENT_ID.strip().encode()).digest()
